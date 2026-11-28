@@ -60,10 +60,22 @@ async def start(msg: Message):
 async def choose_class(cb: CallbackQuery):
     cls = cb.data.split(":", 1)[1]
     set_class(cb.message.chat.id, cls)
-    await cb.message.edit_text(
-        f"Готово, твой класс: {cls} ✅\n\n"
-        "/today — расписание на сегодня\n/class — сменить класс\n/stop — отключить уведомления")
+    await cb.message.edit_text(f"Класс: {cls} ✅")
+    await cb.message.answer(today_text(cls))
     await cb.answer()
+
+
+def today_text(cls):
+    now = datetime.now(TZ)
+    lessons = SCHEDULE[cls].get(now.weekday())
+    if not lessons:
+        return "Сегодня уроков нет 😎"
+    text = [f"📅 {DAYS[now.weekday()]}, {cls}"]
+    for i, lesson in enumerate(lessons):
+        if lesson:
+            start_t, end_t = BELLS[i]
+            text.append(f"{i + 1}. {start_t}–{end_t} {lesson}")
+    return "\n".join(text)
 
 
 @dp.message(Command("today"))
@@ -71,16 +83,7 @@ async def today(msg: Message):
     cls = get_class(msg.chat.id)
     if not cls:
         return await msg.answer("Сначала выбери класс: /start")
-    now = datetime.now(TZ)
-    lessons = SCHEDULE[cls].get(now.weekday())
-    if not lessons:
-        return await msg.answer("Сегодня уроков нет, отдыхай 😎")
-    text = [f"📅 {DAYS[now.weekday()]}, {cls}\n"]
-    for i, lesson in enumerate(lessons):
-        if lesson:
-            start_t, end_t = BELLS[i]
-            text.append(f"{i + 1}. {start_t}–{end_t}  {lesson}")
-    await msg.answer("\n".join(text))
+    await msg.answer(today_text(cls))
 
 
 @dp.message(Command("stop"))
@@ -94,11 +97,8 @@ def build_message(lessons, i):
     """Текст после окончания урока номер i (с нуля)."""
     for j in range(i + 1, len(lessons)):  # ищем следующий урок
         if lessons[j]:
-            start_next = BELLS[j][0]
-            return (f"🔔 Урок закончился!\n"
-                    f"Перемена до {start_next} — можно отдыхать.\n"
-                    f"Дальше: {lessons[j]}")
-    return "🎉 Уроки на сегодня закончились! Можно идти домой."
+            return f"Перемена до {BELLS[j][0]}\nДальше: {lessons[j]}"
+    return "Уроки закончились 🎉"
 
 
 async def send_safe(chat_id, text):
